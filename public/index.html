@@ -1,0 +1,1086 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#9b59b6">
+    <title>Skinote - 피부 시술 기록</title>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/gh/orioncactus/pretendard@v1.3.8/dist/web/static/pretendard.css">
+    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Material+Symbols+Rounded:opsz,wght,FILL,GRAD@24,400,1,0">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+    <style>
+        :root {
+            --primary: #9b59b6;
+            --primary-dark: #8e44ad;
+            --secondary: #e74c3c;
+            --success: #2ecc71;
+            --gradient: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            --bg: #f8f9fa;
+            --text: #2c3e50;
+            --border: #e0e0e0;
+        }
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body {
+            font-family: 'Pretendard', -apple-system, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+        }
+        .app-container {
+            max-width: 480px;
+            margin: 0 auto;
+            background: white;
+            min-height: 100vh;
+            box-shadow: 0 0 20px rgba(0,0,0,0.1);
+        }
+        @media (min-width: 768px) {
+            .app-container { max-width: 768px; margin: 20px auto; border-radius: 16px; overflow: hidden; }
+        }
+        
+        /* 로딩 & 토스트 */
+        #loadingOverlay {
+            position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+            background: rgba(255,255,255,0.95); display: none;
+            justify-content: center; align-items: center; z-index: 9999;
+        }
+        .spinner {
+            width: 50px; height: 50px;
+            border: 4px solid var(--border);
+            border-top-color: var(--primary);
+            border-radius: 50%;
+            animation: spin 0.8s linear infinite;
+        }
+        @keyframes spin { to { transform: rotate(360deg); } }
+        #toastContainer {
+            position: fixed; top: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 10000; display: flex; flex-direction: column; gap: 10px;
+            max-width: 90%; width: 400px;
+        }
+        .toast {
+            background: rgba(46, 204, 113, 0.95); color: white;
+            padding: 12px 20px; border-radius: 8px;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.2);
+            animation: toastIn 0.3s ease;
+        }
+        .toast.error { background: rgba(231, 76, 60, 0.95); }
+        @keyframes toastIn {
+            from { opacity: 0; transform: translateY(-20px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* 로그인 화면 */
+        #loginScreen {
+            min-height: 100vh;
+            background: linear-gradient(135deg, #a18cd1 0%, #fbc2eb 100%);
+            display: flex; flex-direction: column;
+            justify-content: center; align-items: center; padding: 20px;
+        }
+        #loginScreen h1 {
+            color: white; font-size: 3rem; margin-bottom: 10px;
+            text-shadow: 0 4px 10px rgba(0,0,0,0.2);
+        }
+        .login-subtitle {
+            color: rgba(255,255,255,0.9);
+            font-size: 1.1rem;
+            margin-bottom: 30px;
+        }
+        .login-box {
+            background: white; padding: 30px; border-radius: 16px;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.2);
+            width: 100%; max-width: 360px;
+        }
+        .login-box input {
+            width: 100%; padding: 14px; margin-bottom: 16px;
+            border: 2px solid var(--border); border-radius: 8px;
+            font-size: 1rem; font-family: inherit;
+        }
+        .login-box input:focus {
+            outline: none; border-color: var(--primary);
+        }
+        .btn-main {
+            width: 100%; padding: 14px;
+            background: var(--gradient); color: white;
+            border: none; border-radius: 8px;
+            font-size: 1.1rem; font-weight: 600; cursor: pointer;
+            transition: transform 0.2s;
+        }
+        .btn-main:hover { transform: scale(1.02); }
+        .btn-main:active { transform: scale(0.98); }
+        
+        /* 앱 메인 */
+        #app { display: none; flex-direction: column; height: 100vh; }
+        .header {
+            background: var(--gradient); color: white;
+            padding: 16px 20px; display: flex;
+            justify-content: space-between; align-items: center;
+        }
+        .header h1 { font-size: 1.5rem; }
+        .icon-btn {
+            background: rgba(255,255,255,0.2); border: none; color: white;
+            width: 40px; height: 40px; border-radius: 50%;
+            cursor: pointer; display: flex;
+            align-items: center; justify-content: center;
+            transition: background 0.2s;
+        }
+        .icon-btn:hover { background: rgba(255,255,255,0.3); }
+        
+        .content { flex: 1; overflow-y: auto; padding: 20px; }
+        .page { display: none; }
+        .page.active { display: block; animation: fadeIn 0.3s ease; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(10px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+        
+        /* 카드 */
+        .card {
+            background: white; border-radius: 12px; padding: 20px;
+            margin-bottom: 16px; box-shadow: 0 2px 8px rgba(0,0,0,0.08);
+        }
+        .card-title {
+            font-size: 1.1rem; font-weight: 600; margin-bottom: 16px;
+            display: flex; align-items: center; gap: 8px;
+        }
+        
+        /* OCR 카메라 버튼 */
+        .camera-btn {
+            width: 100%;
+            padding: 20px;
+            background: linear-gradient(135deg, #ff6b6b, #ee5a6f);
+            color: white;
+            border: none;
+            border-radius: 12px;
+            font-size: 1.2rem;
+            font-weight: 600;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 12px;
+            margin-bottom: 20px;
+            transition: transform 0.2s;
+        }
+        .camera-btn:hover { transform: scale(1.02); }
+        .camera-btn .material-symbols-rounded { font-size: 2rem; }
+        
+        #cameraPreview {
+            display: none;
+            position: fixed;
+            top: 0; left: 0;
+            width: 100%; height: 100%;
+            background: rgba(0,0,0,0.95);
+            z-index: 9998;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+        }
+        #cameraVideo {
+            width: 90%;
+            max-width: 600px;
+            border-radius: 12px;
+        }
+        .camera-controls {
+            margin-top: 20px;
+            display: flex;
+            gap: 16px;
+        }
+        .camera-control-btn {
+            padding: 12px 24px;
+            background: white;
+            color: #333;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+        }
+        .camera-control-btn.capture {
+            background: var(--gradient);
+            color: white;
+        }
+        
+        /* 입력 폼 */
+        .form-group {
+            margin-bottom: 16px;
+        }
+        .form-label {
+            display: block;
+            font-weight: 600;
+            margin-bottom: 8px;
+            color: var(--text);
+        }
+        .form-input, .form-select {
+            width: 100%;
+            padding: 12px;
+            border: 2px solid var(--border);
+            border-radius: 8px;
+            font-size: 1rem;
+            font-family: inherit;
+        }
+        .form-input:focus, .form-select:focus {
+            outline: none;
+            border-color: var(--primary);
+        }
+        
+        /* 버튼 */
+        .btn {
+            padding: 12px 20px;
+            background: var(--primary);
+            color: white;
+            border: none;
+            border-radius: 8px;
+            font-size: 1rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .btn:hover { background: var(--primary-dark); }
+        .btn-secondary {
+            background: #95a5a6;
+        }
+        .btn-secondary:hover { background: #7f8c8d; }
+        .btn-success {
+            background: var(--success);
+        }
+        .btn-success:hover { background: #27ae60; }
+        
+        /* 레벨/경험치 */
+        .user-info {
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            color: white;
+            border-radius: 12px;
+            padding: 20px;
+            margin-bottom: 16px;
+        }
+        .level-badge {
+            display: inline-block;
+            background: rgba(255,255,255,0.3);
+            padding: 6px 12px;
+            border-radius: 20px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+        .xp-bar {
+            width: 100%;
+            height: 8px;
+            background: rgba(255,255,255,0.3);
+            border-radius: 4px;
+            overflow: hidden;
+            margin-top: 8px;
+        }
+        .xp-fill {
+            height: 100%;
+            background: white;
+            transition: width 0.5s ease;
+        }
+        
+        /* 추천 통계 */
+        .referral-stats {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px;
+            margin-top: 16px;
+        }
+        .stat-box {
+            background: rgba(255,255,255,0.2);
+            padding: 16px;
+            border-radius: 8px;
+            text-align: center;
+        }
+        .stat-value {
+            font-size: 2rem;
+            font-weight: 700;
+            margin-bottom: 4px;
+        }
+        .stat-label {
+            font-size: 0.85rem;
+            opacity: 0.9;
+        }
+        
+        /* 하단 네비게이션 */
+        .bottom-nav {
+            display: flex;
+            background: white;
+            border-top: 1px solid var(--border);
+            box-shadow: 0 -2px 10px rgba(0,0,0,0.05);
+        }
+        .nav-item {
+            flex: 1;
+            padding: 12px;
+            text-align: center;
+            cursor: pointer;
+            transition: background 0.2s;
+            border: none;
+            background: none;
+            color: #95a5a6;
+        }
+        .nav-item.active {
+            color: var(--primary);
+        }
+        .nav-item:hover {
+            background: var(--bg);
+        }
+        .nav-icon {
+            font-size: 24px;
+            display: block;
+            margin-bottom: 4px;
+        }
+        .nav-label {
+            font-size: 0.75rem;
+            font-weight: 500;
+        }
+        
+        /* 히든 파일 입력 */
+        #cameraFileInput {
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div id="loadingOverlay">
+        <div class="spinner"></div>
+    </div>
+    
+    <div id="toastContainer"></div>
+    
+    <!-- 로그인 화면 -->
+    <div id="loginScreen">
+        <h1>💆‍♀️ Skinote</h1>
+        <p class="login-subtitle">스마트한 피부 관리 다이어리</p>
+        <div class="login-box">
+            <input type="text" id="loginId" placeholder="아이디" autocomplete="username">
+            <input type="password" id="loginPw" placeholder="비밀번호 (4자리)" maxlength="4" autocomplete="current-password">
+            <input type="text" id="referralCodeInput" placeholder="추천 코드 (선택사항)" style="display:none;">
+            <button class="btn-main" onclick="handleLogin()">로그인</button>
+            <button class="btn-main" style="margin-top: 12px; background: #95a5a6;" onclick="toggleSignupMode()">회원가입</button>
+        </div>
+    </div>
+    
+    <!-- 카메라 프리뷰 -->
+    <div id="cameraPreview">
+        <video id="cameraVideo" autoplay playsinline></video>
+        <canvas id="cameraCanvas" style="display:none;"></canvas>
+        <div class="camera-controls">
+            <button class="camera-control-btn capture" onclick="capturePhoto()">📸 촬영</button>
+            <button class="camera-control-btn" onclick="closeCameraPreview()">취소</button>
+        </div>
+    </div>
+    
+    <!-- 메인 앱 -->
+    <div id="app" class="app-container">
+        <div class="header">
+            <h1>Skinote</h1>
+            <button class="icon-btn" onclick="handleLogout()">
+                <span class="material-symbols-rounded">logout</span>
+            </button>
+        </div>
+        
+        <div class="content">
+            <!-- 홈 페이지 -->
+            <div id="homePage" class="page active">
+                <!-- OCR 카메라 버튼 -->
+                <button class="camera-btn" onclick="openCamera()">
+                    <span class="material-symbols-rounded">photo_camera</span>
+                    <span>📸 영수증 찍어서 간편 입력</span>
+                </button>
+                <input type="file" id="cameraFileInput" accept="image/*" capture="environment" onchange="handleFileSelect(event)">
+                
+                <div class="card">
+                    <div class="card-title">✍️ 시술 기록하기</div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">날짜</label>
+                        <input type="date" id="recordDate" class="form-input">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">시술명</label>
+                        <input type="text" id="procedureName" class="form-input" placeholder="예: 보톡스, 필러, 레이저토닝">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">세부정보</label>
+                        <input type="text" id="procedureDetail" class="form-input" placeholder="예: 50유닛, 1cc, 600샷">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">부위</label>
+                        <input type="text" id="bodyPart" class="form-input" placeholder="예: 이마, 팔자, 볼">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">병원</label>
+                        <input type="text" id="hospital" class="form-input" placeholder="병원명">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">비용 (만원)</label>
+                        <input type="number" id="cost" class="form-input" placeholder="예: 35 (35만원)">
+                    </div>
+                    
+                    <div class="form-group">
+                        <label class="form-label">메모</label>
+                        <textarea id="memo" class="form-input" rows="3" placeholder="추가 메모"></textarea>
+                    </div>
+                    
+                    <button class="btn btn-success" style="width: 100%;" onclick="saveRecord()">저장</button>
+                </div>
+            </div>
+            
+            <!-- 캘린더 페이지 -->
+            <div id="calendarPage" class="page">
+                <div class="card">
+                    <div class="card-title">📅 내 기록</div>
+                    <div id="recordsList">로딩 중...</div>
+                </div>
+            </div>
+            
+            <!-- 통계 페이지 -->
+            <div id="statsPage" class="page">
+                <div class="user-info">
+                    <div style="display: flex; justify-content: space-between; align-items: center;">
+                        <div>
+                            <span id="usernameDisplay"></span>
+                            <span class="level-badge" id="levelDisplay">Lv.1</span>
+                        </div>
+                        <div style="font-size: 0.9rem;" id="expDisplay">0 / 100 EXP</div>
+                    </div>
+                    <div class="xp-bar">
+                        <div class="xp-fill" id="expBar" style="width: 0%;"></div>
+                    </div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-title">📊 올해 총 지출</div>
+                    <div style="font-size: 2.5rem; font-weight: 700; color: var(--primary); text-align: center;" id="totalCost">0만원</div>
+                </div>
+                
+                <div class="card">
+                    <div class="card-title">📈 월별 지출</div>
+                    <canvas id="monthlyChart"></canvas>
+                </div>
+            </div>
+            
+            <!-- 더보기 페이지 -->
+            <div id="morePage" class="page">
+                <div class="card">
+                    <div class="card-title">🎁 친구 초대</div>
+                    <p style="margin-bottom: 16px; color: #7f8c8d;">친구를 초대하고 함께 사용해보세요!</p>
+                    
+                    <div class="user-info">
+                        <div style="margin-bottom: 16px;">
+                            <div style="font-size: 0.9rem; margin-bottom: 4px;">내 추천 코드</div>
+                            <div style="font-size: 1.5rem; font-weight: 700;" id="myReferralCode">loading...</div>
+                        </div>
+                        
+                        <div class="referral-stats">
+                            <div class="stat-box">
+                                <div class="stat-value" id="referralCount">0</div>
+                                <div class="stat-label">추천한 친구</div>
+                            </div>
+                            <div class="stat-box">
+                                <div class="stat-value" id="shareCount">0</div>
+                                <div class="stat-label">공유 횟수</div>
+                            </div>
+                        </div>
+                    </div>
+                    
+                    <button class="btn" style="width: 100%;" onclick="shareReferralLink()">🔗 초대 링크 공유하기</button>
+                </div>
+                
+                <div class="card">
+                    <div class="card-title">ℹ️ 앱 정보</div>
+                    <p>Skinote v3.0</p>
+                    <p style="margin-top: 8px; color: #7f8c8d;">피부 시술 관리의 새로운 기준</p>
+                </div>
+            </div>
+        </div>
+        
+        <!-- 하단 네비게이션 -->
+        <div class="bottom-nav">
+            <button class="nav-item active" onclick="showPage('homePage', this)">
+                <span class="material-symbols-rounded nav-icon">home</span>
+                <span class="nav-label">홈</span>
+            </button>
+            <button class="nav-item" onclick="showPage('calendarPage', this)">
+                <span class="material-symbols-rounded nav-icon">calendar_month</span>
+                <span class="nav-label">기록</span>
+            </button>
+            <button class="nav-item" onclick="showPage('statsPage', this)">
+                <span class="material-symbols-rounded nav-icon">bar_chart</span>
+                <span class="nav-label">통계</span>
+            </button>
+            <button class="nav-item" onclick="showPage('morePage', this)">
+                <span class="material-symbols-rounded nav-icon">more_horiz</span>
+                <span class="nav-label">더보기</span>
+            </button>
+        </div>
+    </div>
+    
+    <script>
+        // ============================================
+        // 전역 변수
+        // ============================================
+        const API_BASE = window.location.hostname === 'localhost' 
+            ? 'http://localhost:3000/api' 
+            : '/api';
+        
+        let currentUser = null;
+        let isSignupMode = false;
+        let cameraStream = null;
+        
+        // ============================================
+        // 유틸리티 함수
+        // ============================================
+        function showLoading() {
+            document.getElementById('loadingOverlay').style.display = 'flex';
+        }
+        
+        function hideLoading() {
+            document.getElementById('loadingOverlay').style.display = 'none';
+        }
+        
+        function showToast(message, isError = false) {
+            const container = document.getElementById('toastContainer');
+            const toast = document.createElement('div');
+            toast.className = 'toast' + (isError ? ' error' : '');
+            toast.textContent = message;
+            container.appendChild(toast);
+            
+            setTimeout(() => {
+                toast.remove();
+            }, 3000);
+        }
+        
+        // URL에서 추천 코드 가져오기
+        function getReferralCodeFromURL() {
+            const params = new URLSearchParams(window.location.search);
+            return params.get('ref') || '';
+        }
+        
+        // ============================================
+        // 로그인/회원가입
+        // ============================================
+        function toggleSignupMode() {
+            isSignupMode = !isSignupMode;
+            const refInput = document.getElementById('referralCodeInput');
+            const btn = event.target;
+            
+            if (isSignupMode) {
+                refInput.style.display = 'block';
+                btn.textContent = '로그인으로 돌아가기';
+                
+                // URL 추천 코드 자동 입력
+                const urlRef = getReferralCodeFromURL();
+                if (urlRef) {
+                    refInput.value = urlRef;
+                }
+            } else {
+                refInput.style.display = 'none';
+                btn.textContent = '회원가입';
+            }
+        }
+        
+        async function handleLogin() {
+            const username = document.getElementById('loginId').value.trim();
+            const password = document.getElementById('loginPw').value.trim();
+            const referralCode = document.getElementById('referralCodeInput').value.trim();
+            
+            if (!username || !password) {
+                showToast('아이디와 비밀번호를 입력하세요', true);
+                return;
+            }
+            
+            if (password.length !== 4) {
+                showToast('비밀번호는 4자리입니다', true);
+                return;
+            }
+            
+            showLoading();
+            
+            try {
+                const response = await fetch(`${API_BASE}/auth`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        username,
+                        password,
+                        referralCode: isSignupMode ? referralCode : undefined,
+                        action: isSignupMode ? 'signup' : 'login'
+                    })
+                });
+                
+                const result = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(result.error || '로그인에 실패했습니다');
+                }
+                
+                currentUser = result.user;
+                
+                // UI 전환
+                document.getElementById('loginScreen').style.display = 'none';
+                document.getElementById('app').style.display = 'flex';
+                
+                // 오늘 날짜 기본값
+                document.getElementById('recordDate').valueAsDate = new Date();
+                
+                // 데이터 로드
+                await loadUserData();
+                
+                showToast(isSignupMode ? '회원가입 완료!' : '로그인 성공!');
+                
+            } catch (error) {
+                showToast(error.message, true);
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        function handleLogout() {
+            if (confirm('로그아웃 하시겠습니까?')) {
+                currentUser = null;
+                document.getElementById('loginScreen').style.display = 'flex';
+                document.getElementById('app').style.display = 'none';
+                document.getElementById('loginId').value = '';
+                document.getElementById('loginPw').value = '';
+                showToast('로그아웃 되었습니다');
+            }
+        }
+        
+        // ============================================
+        // OCR 카메라 기능
+        // ============================================
+        function openCamera() {
+            // 모바일에서는 파일 입력 직접 트리거
+            if (/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)) {
+                document.getElementById('cameraFileInput').click();
+            } else {
+                // 데스크톱에서는 카메라 스트림
+                startCameraStream();
+            }
+        }
+        
+        async function startCameraStream() {
+            try {
+                const preview = document.getElementById('cameraPreview');
+                const video = document.getElementById('cameraVideo');
+                
+                cameraStream = await navigator.mediaDevices.getUserMedia({ 
+                    video: { facingMode: 'environment' } 
+                });
+                
+                video.srcObject = cameraStream;
+                preview.style.display = 'flex';
+                
+            } catch (error) {
+                showToast('카메라 접근 실패. 파일 선택을 사용하세요.', true);
+                document.getElementById('cameraFileInput').click();
+            }
+        }
+        
+        function closeCameraPreview() {
+            if (cameraStream) {
+                cameraStream.getTracks().forEach(track => track.stop());
+                cameraStream = null;
+            }
+            document.getElementById('cameraPreview').style.display = 'none';
+        }
+        
+        function capturePhoto() {
+            const video = document.getElementById('cameraVideo');
+            const canvas = document.getElementById('cameraCanvas');
+            const context = canvas.getContext('2d');
+            
+            canvas.width = video.videoWidth;
+            canvas.height = video.videoHeight;
+            context.drawImage(video, 0, 0);
+            
+            canvas.toBlob(async (blob) => {
+                closeCameraPreview();
+                await processOCR(blob);
+            }, 'image/jpeg', 0.9);
+        }
+        
+        async function handleFileSelect(event) {
+            const file = event.target.files[0];
+            if (!file) return;
+            
+            await processOCR(file);
+        }
+        
+        async function processOCR(imageFile) {
+            showLoading();
+            
+            try {
+                // Blob을 Base64로 변환
+                const base64 = await new Promise((resolve) => {
+                    const reader = new FileReader();
+                    reader.onloadend = () => resolve(reader.result);
+                    reader.readAsDataURL(imageFile);
+                });
+                
+                const response = await fetch(`${API_BASE}/ocr`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ imageBase64: base64 })
+                });
+                
+                const result = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(result.error || 'OCR 처리 실패');
+                }
+                
+                // 폼에 자동 입력
+                fillFormFromOCR(result.data);
+                showToast('영수증 인식 완료! 내용을 확인하세요.');
+                
+            } catch (error) {
+                showToast(error.message, true);
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        function fillFormFromOCR(data) {
+            // 날짜
+            if (data.date) {
+                document.getElementById('recordDate').value = data.date;
+            }
+            
+            // 병원
+            if (data.hospital) {
+                document.getElementById('hospital').value = data.hospital;
+            }
+            
+            // 첫 번째 시술 정보
+            if (data.procedures && data.procedures.length > 0) {
+                const proc = data.procedures[0];
+                document.getElementById('procedureName').value = proc.name || '';
+                document.getElementById('procedureDetail').value = proc.detail || '';
+                document.getElementById('bodyPart').value = proc.bodyPart || '';
+                
+                // 비용을 만원 단위로 변환
+                if (proc.cost) {
+                    const costInManwon = Math.round(proc.cost / 10000);
+                    document.getElementById('cost').value = costInManwon;
+                }
+            }
+            
+            showToast(`${data.procedures?.length || 0}개 시술 정보를 입력했습니다`);
+        }
+        
+        // ============================================
+        // 시술 기록 저장
+        // ============================================
+        async function saveRecord() {
+            const record = {
+                date: document.getElementById('recordDate').value,
+                procedure: document.getElementById('procedureName').value.trim(),
+                detail: document.getElementById('procedureDetail').value.trim(),
+                bodyPart: document.getElementById('bodyPart').value.trim(),
+                hospital: document.getElementById('hospital').value.trim(),
+                cost: document.getElementById('cost').value,
+                memo: document.getElementById('memo').value.trim()
+            };
+            
+            if (!record.date || !record.procedure) {
+                showToast('날짜와 시술명은 필수입니다', true);
+                return;
+            }
+            
+            showLoading();
+            
+            try {
+                const response = await fetch(`${API_BASE}/records`, {
+                    method: 'POST',
+                    headers: { 
+                        'Content-Type': 'application/json',
+                        'X-User-ID': currentUser.id
+                    },
+                    body: JSON.stringify({ records: [record] })
+                });
+                
+                const result = await response.json();
+                
+                if (!response.ok) {
+                    throw new Error(result.error || '저장 실패');
+                }
+                
+                showToast('기록 저장 완료!');
+                
+                // 폼 초기화
+                document.getElementById('procedureName').value = '';
+                document.getElementById('procedureDetail').value = '';
+                document.getElementById('bodyPart').value = '';
+                document.getElementById('cost').value = '';
+                document.getElementById('memo').value = '';
+                document.getElementById('recordDate').valueAsDate = new Date();
+                
+                // 데이터 새로고침
+                await loadUserData();
+                
+            } catch (error) {
+                showToast(error.message, true);
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        // ============================================
+        // 데이터 로드
+        // ============================================
+        async function loadUserData() {
+            await Promise.all([
+                loadRecords(),
+                loadStats(),
+                loadReferralStats()
+            ]);
+        }
+        
+        async function loadRecords() {
+            try {
+                const response = await fetch(`${API_BASE}/records`, {
+                    headers: { 'X-User-ID': currentUser.id }
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    displayRecords(result.records);
+                }
+            } catch (error) {
+                console.error('Records load error:', error);
+            }
+        }
+        
+        function displayRecords(records) {
+            const container = document.getElementById('recordsList');
+            
+            if (!records || records.length === 0) {
+                container.innerHTML = '<p style="text-align: center; color: #95a5a6;">아직 기록이 없습니다</p>';
+                return;
+            }
+            
+            container.innerHTML = records.map(r => `
+                <div class="card" style="background: #f8f9fa; padding: 16px; margin-bottom: 12px;">
+                    <div style="display: flex; justify-content: space-between; align-items: start;">
+                        <div>
+                            <div style="font-weight: 600; font-size: 1.1rem; margin-bottom: 4px;">
+                                ${r.procedure_name} ${r.procedure_detail || ''}
+                            </div>
+                            <div style="font-size: 0.9rem; color: #7f8c8d;">
+                                ${r.record_date} · ${r.hospital || '-'} · ${r.cost}만원
+                            </div>
+                            ${r.body_part ? `<div style="font-size: 0.85rem; color: #95a5a6; margin-top: 4px;">부위: ${r.body_part}</div>` : ''}
+                        </div>
+                        <button class="btn-secondary" style="padding: 8px 12px; font-size: 0.85rem;" onclick="deleteRecord('${r.id}')">삭제</button>
+                    </div>
+                </div>
+            `).join('');
+        }
+        
+        async function deleteRecord(recordId) {
+            if (!confirm('이 기록을 삭제하시겠습니까?')) return;
+            
+            showLoading();
+            
+            try {
+                const response = await fetch(`${API_BASE}/records?recordId=${recordId}`, {
+                    method: 'DELETE',
+                    headers: { 'X-User-ID': currentUser.id }
+                });
+                
+                if (response.ok) {
+                    showToast('기록 삭제 완료');
+                    await loadUserData();
+                } else {
+                    throw new Error('삭제 실패');
+                }
+            } catch (error) {
+                showToast(error.message, true);
+            } finally {
+                hideLoading();
+            }
+        }
+        
+        async function loadStats() {
+            try {
+                const response = await fetch(`${API_BASE}/stats`, {
+                    headers: { 'X-User-ID': currentUser.id }
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    displayStats(result.stats);
+                }
+            } catch (error) {
+                console.error('Stats load error:', error);
+            }
+        }
+        
+        function displayStats(stats) {
+            // 사용자 정보
+            document.getElementById('usernameDisplay').textContent = currentUser.username;
+            document.getElementById('levelDisplay').textContent = `Lv.${stats.user.level}`;
+            
+            const expProgress = (stats.user.experience % 100);
+            document.getElementById('expDisplay').textContent = `${expProgress} / 100 EXP`;
+            document.getElementById('expBar').style.width = `${expProgress}%`;
+            
+            // 총 지출
+            document.getElementById('totalCost').textContent = `${stats.myStats.totalCost.toLocaleString()}만원`;
+            
+            // 월별 차트
+            renderMonthlyChart(stats.myStats.monthlySpending);
+        }
+        
+        function renderMonthlyChart(monthlyData) {
+            const ctx = document.getElementById('monthlyChart');
+            
+            // 기존 차트 파괴
+            if (window.monthlyChartInstance) {
+                window.monthlyChartInstance.destroy();
+            }
+            
+            window.monthlyChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: ['1월', '2월', '3월', '4월', '5월', '6월', '7월', '8월', '9월', '10월', '11월', '12월'],
+                    datasets: [{
+                        label: '지출 (만원)',
+                        data: monthlyData,
+                        backgroundColor: 'rgba(155, 89, 182, 0.7)',
+                        borderColor: 'rgba(155, 89, 182, 1)',
+                        borderWidth: 2
+                    }]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: true,
+                    plugins: {
+                        legend: { display: false }
+                    },
+                    scales: {
+                        y: { beginAtZero: true }
+                    }
+                }
+            });
+        }
+        
+        async function loadReferralStats() {
+            try {
+                const response = await fetch(`${API_BASE}/referral`, {
+                    headers: { 'X-User-ID': currentUser.id }
+                });
+                
+                const result = await response.json();
+                
+                if (response.ok) {
+                    document.getElementById('myReferralCode').textContent = result.data.referralCode;
+                    document.getElementById('referralCount').textContent = result.data.totalReferred;
+                    document.getElementById('shareCount').textContent = result.data.shareCount;
+                }
+            } catch (error) {
+                console.error('Referral stats load error:', error);
+            }
+        }
+        
+        // ============================================
+        // 추천 링크 공유
+        // ============================================
+        async function shareReferralLink() {
+            const referralCode = document.getElementById('myReferralCode').textContent;
+            const shareUrl = `${window.location.origin}?ref=${referralCode}`;
+            const shareText = `Skinote로 함께 피부 관리해요! 💆‍♀️\n\n${shareUrl}`;
+            
+            if (navigator.share) {
+                try {
+                    await navigator.share({
+                        title: 'Skinote 초대',
+                        text: shareText,
+                        url: shareUrl
+                    });
+                    
+                    // 공유 추적
+                    await fetch(`${API_BASE}/referral`, {
+                        method: 'POST',
+                        headers: { 
+                            'Content-Type': 'application/json',
+                            'X-User-ID': currentUser.id
+                        },
+                        body: JSON.stringify({ platform: 'native_share', referralCode })
+                    });
+                    
+                    showToast('초대 링크 공유 완료!');
+                    await loadReferralStats();
+                    
+                } catch (error) {
+                    if (error.name !== 'AbortError') {
+                        copyToClipboard(shareUrl);
+                    }
+                }
+            } else {
+                copyToClipboard(shareUrl);
+            }
+        }
+        
+        function copyToClipboard(text) {
+            if (navigator.clipboard) {
+                navigator.clipboard.writeText(text).then(() => {
+                    showToast('링크가 복사되었습니다!');
+                });
+            } else {
+                // 폴백
+                const textarea = document.createElement('textarea');
+                textarea.value = text;
+                document.body.appendChild(textarea);
+                textarea.select();
+                document.execCommand('copy');
+                document.body.removeChild(textarea);
+                showToast('링크가 복사되었습니다!');
+            }
+        }
+        
+        // ============================================
+        // 페이지 전환
+        // ============================================
+        function showPage(pageId, navItem) {
+            // 모든 페이지 숨기기
+            document.querySelectorAll('.page').forEach(page => {
+                page.classList.remove('active');
+            });
+            
+            // 모든 네비게이션 비활성화
+            document.querySelectorAll('.nav-item').forEach(item => {
+                item.classList.remove('active');
+            });
+            
+            // 선택한 페이지 표시
+            document.getElementById(pageId).classList.add('active');
+            navItem.classList.add('active');
+            
+            // 페이지별 데이터 로드
+            if (pageId === 'calendarPage') {
+                loadRecords();
+            } else if (pageId === 'statsPage') {
+                loadStats();
+            } else if (pageId === 'morePage') {
+                loadReferralStats();
+            }
+        }
+        
+        // ============================================
+        // 초기화
+        // ============================================
+        window.addEventListener('DOMContentLoaded', () => {
+            // URL에 추천 코드가 있으면 회원가입 모드로 전환
+            const urlRef = getReferralCodeFromURL();
+            if (urlRef) {
+                toggleSignupMode();
+            }
+        });
+    </script>
+</body>
+</html>
